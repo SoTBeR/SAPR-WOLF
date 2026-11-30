@@ -1,35 +1,117 @@
-This is a Kotlin Multiplatform project targeting Android, iOS, Desktop (JVM).
+# SAPR-WOLF
 
-* [/iosApp](./iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+Кроссплатформенная система автоматизированного проектирования и прочностного расчёта плоских стержневых конструкций, работающих на продольное растяжение и сжатие, методом конечных элементов (МКЭ).
 
-* [/shared](./shared/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./shared/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./shared/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./shared/src/jvmMain/kotlin)
-    folder is the appropriate location.
-
-### Running the apps
-
-Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
-
-- Android app: `./gradlew :androidApp:assembleDebug`
-- Desktop app:
-  - Hot reload: `./gradlew :desktopApp:hotRun --auto`
-  - Standard run: `./gradlew :desktopApp:run`
-- iOS app: open the [/iosApp](./iosApp) directory in Xcode and run it from there.
-
-### Running tests
-
-Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
-
-- Android tests: `./gradlew :shared:testAndroidHostTest`
-- Desktop tests: `./gradlew :shared:jvmTest`
-- iOS tests: `./gradlew :shared:iosSimulatorArm64Test`
+Приложение построено на базе **Kotlin Multiplatform** и **Compose Multiplatform** с единой расчётной и UI-кодовой базой (`:shared`) для **Desktop (Windows, macOS, Linux)**, **Android** и **iOS**.
 
 ---
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+## 1. Описание системы
+
+**SAPR-WOLF** реализует полный инженерный цикл расчёта одномерных стержневых систем с последовательным разделением на три рабочих этапа:
+
+### Препроцессор (моделирование и подготовка данных)
+- **Интерактивный векторный холст** (`ConstructionCanvas`) с масштабированием относительно курсора (общее и горизонтальное с `Shift`), панорамированием, автоподгонкой в область просмотра (`Fit to View`) и сбросом масштаба (`1:1`).
+- **Редактирование расчётной схемы**: добавление и удаление стержней с геометрическими и физико-механическими параметрами ($L$, $A$, $E$, $[\sigma]$, распределённая нагрузка $q$), задание сосредоточенных узловых сил $F$ и жёстких заделок (опор).
+- **Валидация и нормализация**: автоматическая проверка корректности параметров (положительность $L, A, E, [\sigma]$, наличие опор, геометрическая неизменяемость) в реальном времени с подсветкой ошибок и предупреждений; поддержка Undo/Redo.
+- **Файлы проектов (`.sprw`)**: сериализация в JSON с сохранением результатов расчёта, обратной совместимостью с legacy-форматом `.json`, криптографическим контролем целостности (**HMAC-SHA256**) и математической верификацией сохранённых результатов при открытии.
+
+### Процессор (расчёт МКЭ)
+- Формирование глобальной матрицы жёсткости $[A]$ и вектора правых частей $\{b\}$ с учётом сосредоточенных и распределённых нагрузок (`GlobalSystemAssembler`).
+- Учёт кинематических граничных условий (жёстких опор).
+- Решение системы линейных алгебраических уравнений $[A]\{\Delta\} = \{b\}$ методом Гаусса с выбором главного элемента по столбцу и контролем вырожденности матрицы (`GaussSolver`).
+- Просмотр таблицы узловых перемещений $\Delta$, нагрузок и реакций опор.
+
+### Постпроцессор (анализ и документирование)
+- Вычисление продольных сил $N_x$, нормальных напряжений $\sigma_x$ и перемещений $U_x$ в произвольном сечении любого стержня (`SectionCalculator`).
+- Расчёт реакций в опорах и невязки статического равновесия $\Sigma R + \Sigma F + \Sigma(q \cdot L)$ (`ReactionCalculator`).
+- Проверка прочности по условию $|\sigma_{\max}| \le [\sigma]$, вычисление коэффициента запаса $n_p = [\sigma] / \sigma_{\max}$ и визуальное выделение перегруженных стержней (`StrengthAnalyzer`).
+- Построение эпюр $N_x$, $\sigma_x$, $U_x$ на основном холсте и детальных графиков по выбранному стержню с интерактивным инспектированием сечения (`EpureRenderer`, `PlotCanvas`).
+- **Экспорт отчётов**: генерация автономного **HTML-отчёта** (с встроенной векторной SVG-схемой конструкции и эпюрами, таблицами и стилями для печати) и табличного **TXT-отчёта** (`ReportBuilder`, `ReportSvgRenderer`).
+
+---
+
+## 2. Технологический стек
+
+### Ядро, UI и библиотеки
+
+| Категория | Технология / Библиотека | Версия | Назначение |
+| :--- | :--- | :--- | :--- |
+| Язык и платформа | Kotlin / Kotlin Multiplatform | `2.4.21` | Единая бизнес-логика, расчётное ядро и общий UI |
+| UI-фреймворк | Compose Multiplatform | `1.12.2` | Декларативный UI, Canvas-рендеринг, ресурсы |
+| Компоненты UI | Compose Material 3 | `1.12.0-alpha03` | Базовые компоненты и цветовая система |
+| Визуальные эффекты | Haze (`haze`, `haze-blur`, `haze-glass-material3`) | `2.1.0` | Эффекты размытия и полупрозрачных панелей |
+| Состояние и ЖЦ | AndroidX Lifecycle (`viewmodel-compose`, `runtime-compose`) | `2.11.0` | MVVM, `StateFlow`, управление жизненным циклом |
+| Асинхронность | Kotlinx Coroutines (`kotlinx-coroutines-swing`) | `1.11.0` | Корутины и диспетчер Swing для Desktop |
+| Сериализация | Kotlinx Serialization JSON | `1.12.0` | Чтение и запись файлов проектов `.sprw` / `.json` |
+| Файловые диалоги | FileKit (`core`, `dialogs`, `dialogs-compose`) | `0.17.0` | Нативные диалоги открытия/сохранения файлов и отчётов |
+
+### Платформы, сборка и тестирование
+
+| Категория | Инструмент / Зависимость | Версия | Примечание |
+| :--- | :--- | :--- | :--- |
+| Система сборки | Gradle (Wrapper) | `9.5.1` | Foojay Resolver `1.0.0` |
+| JDK Toolchain | Azul Zulu JDK | `21` | Целевой `jvmTarget = 11` для Android |
+| Android | Android Gradle Plugin (AGP) | `9.1.1` | `compileSdk = 37`, `targetSdk = 37`, `minSdk = 24` |
+| AndroidX | `activity-compose` / `core-ktx` / `appcompat` | `1.13.0` / `1.19.1` / `1.8.0` | Точка входа и системная интеграция Android |
+| Desktop | Compose Desktop Native Distributions | `1.12.2` | Сборка пакетов `.msi`, `.dmg`, `.deb` |
+| iOS | Kotlin/Native Static Framework (`Shared`) | `2.4.21` | Таргеты `iosArm64`, `iosSimulatorArm64` |
+| Тестирование | `kotlin-test`, JUnit, AndroidX Test Ext, Espresso | `2.4.21` / `4.13.2` / `1.3.0` / `3.7.0` | Unit-тесты расчётного ядра, кодека, отчётов и UI |
+
+---
+
+## 3. Структура проекта
+
+```text
+SAPR_WOLF/
+├── shared/                     # Общий KMP-модуль (логика, расчёты, Compose UI)
+│   └── src/
+│       ├── commonMain/kotlin/ru/sotber/sapr_wolf/
+│       │   ├── model/          # Доменные модели (Construction, Rod, ProjectFile, SectionResult)
+│       │   ├── preprocessor/   # Валидация, нормализация, кодек .sprw, HMAC-SHA256, верификация расчёта
+│       │   ├── processor/      # Сборка СЛАУ МКЭ и решатель Гаусса
+│       │   ├── postprocessor/  # Сечения, реакции, прочность, генератор HTML/TXT и SVG-рендерер
+│       │   └── ui/             # Экраны, ViewModel, ViewportState, ConstructionCanvas, эпюры, тема
+│       ├── commonTest/         # Кроссплатформенные тесты (эталонные задачи МКЭ, кодек, отчёты)
+│       ├── androidMain/        # Android-реализации (файловые диалоги, шейдер сплеша)
+│       ├── jvmMain/            # Desktop JVM-реализации
+│       └── iosMain/            # iOS-реализации и MainViewController
+├── desktopApp/                 # Точка входа и конфигурация упаковки Desktop (Windows/macOS/Linux)
+├── androidApp/                 # Точка входа Android-приложения (MainActivity)
+└── iosApp/                     # Xcode-проект и SwiftUI-обёртка для iOS
+```
+
+---
+
+## 4. Сборка, запуск и тестирование
+
+### Запуск приложений
+
+- **Desktop (JVM)**:
+  ```bash
+  ./gradlew :desktopApp:run
+  ```
+- **Desktop (сборка нативного дистрибутива `.msi` / `.dmg` / `.deb`)**:
+  ```bash
+  ./gradlew :desktopApp:packageDistributionForCurrentOS
+  ```
+- **Android (debug APK)**:
+  ```bash
+  ./gradlew :androidApp:assembleDebug
+  ```
+- **iOS**: откройте директорию [`./iosApp`](./iosApp) в Xcode и запустите целевую схему.
+
+### Запуск тестов
+
+- **Desktop (JVM) тесты**:
+  ```bash
+  ./gradlew :shared:jvmTest
+  ```
+- **Android Host тесты**:
+  ```bash
+  ./gradlew :shared:testAndroidHostTest
+  ```
+- **iOS Simulator тесты**:
+  ```bash
+  ./gradlew :shared:iosSimulatorArm64Test
+  ```

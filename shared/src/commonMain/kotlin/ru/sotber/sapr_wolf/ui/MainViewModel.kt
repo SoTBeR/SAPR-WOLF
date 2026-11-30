@@ -430,6 +430,7 @@ class MainViewModel(
                     hasUnsavedChanges = false,
                     selectedRodIndex = null,
                     selectedNodeIndex = null,
+                    projectLoadVersion = it.projectLoadVersion + 1,
                 )
             }
             return
@@ -440,6 +441,7 @@ class MainViewModel(
             projectName = null,
             transformSelectedRod = { null },
             transformSelectedNode = { null },
+            incrementLoadVersion = true,
         )
     }
 
@@ -877,6 +879,7 @@ class MainViewModel(
         projectName: String? = _uiState.value.projectName,
         transformSelectedRod: (Int?) -> Int? = { it },
         transformSelectedNode: (Int?) -> Int? = { it },
+        incrementLoadVersion: Boolean = false,
     ) {
         val current = _uiState.value
         if (newConstruction == current.construction) return
@@ -892,6 +895,7 @@ class MainViewModel(
             projectName = projectName,
             selectedRodIndex = transformSelectedRod(current.selectedRodIndex),
             selectedNodeIndex = transformSelectedNode(current.selectedNodeIndex),
+            incrementLoadVersion = incrementLoadVersion,
         )
     }
 

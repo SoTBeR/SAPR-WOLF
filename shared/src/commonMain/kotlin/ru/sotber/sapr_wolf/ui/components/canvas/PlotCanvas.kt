@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
 import ru.sotber.sapr_wolf.model.Construction
 import ru.sotber.sapr_wolf.postprocessor.calculateSection
-import ru.sotber.sapr_wolf.ui.formatCalculationValue
+import ru.sotber.sapr_wolf.ui.formatCanvasValue
 import ru.sotber.sapr_wolf.ui.theme.MaterialThemeExtraColors
 import ru.sotber.sapr_wolf.ui.theme.MonoSmallTextStyle
 import ru.sotber.sapr_wolf.ui.theme.labelMediumBold
@@ -117,7 +117,7 @@ fun PlotCanvas(
             )
             if (inspectedValue != null && inspectedLocalX != null) {
                 Text(
-                    text = formatCalculationValue(inspectedValue),
+                    text = formatCanvasValue(inspectedValue),
                     style = MonoSmallTextStyle.copy(color = colorScheme.primary),
                 )
             }
@@ -145,14 +145,14 @@ fun PlotCanvas(
 
             val yTickLayouts = buildList {
                 if (isZeroCurve) {
-                    val zeroLayout = textMeasurer.measure(formatCalculationValue(0.0), labelStyle)
+                    val zeroLayout = textMeasurer.measure(formatCanvasValue(0.0), labelStyle)
                     add(zeroLayout to zeroY)
                 } else {
-                    val maxLayout = textMeasurer.measure(formatCalculationValue(axisMax), labelStyle)
-                    val minLayout = textMeasurer.measure(formatCalculationValue(axisMin), labelStyle)
+                    val maxLayout = textMeasurer.measure(formatCanvasValue(axisMax), labelStyle)
+                    val minLayout = textMeasurer.measure(formatCanvasValue(axisMin), labelStyle)
                     add(maxLayout to plotTop)
                     if (axisMin < -PLOT_ZERO_EPS && axisMax > PLOT_ZERO_EPS) {
-                        val zeroLayout = textMeasurer.measure(formatCalculationValue(0.0), labelStyle)
+                        val zeroLayout = textMeasurer.measure(formatCanvasValue(0.0), labelStyle)
                         val minClearance = zeroLayout.size.height + 2f
                         if (zeroY - plotTop >= minClearance && plotBottom - zeroY >= minClearance) {
                             add(zeroLayout to zeroY)
@@ -275,7 +275,7 @@ fun PlotCanvas(
             )
             for ((index, pair) in xTicks.withIndex()) {
                 val (tickVal, tickX) = pair
-                val layout = textMeasurer.measure(formatCalculationValue(tickVal), labelStyle)
+                val layout = textMeasurer.measure(formatCanvasValue(tickVal), labelStyle)
                 val tx = when (index) {
                     0 -> tickX
                     2 -> (tickX - layout.size.width).coerceAtLeast(plotLeft)

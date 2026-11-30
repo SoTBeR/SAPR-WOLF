@@ -117,7 +117,7 @@ fun MainScreenContent(
 
     LaunchedEffect(uiState.projectLoadVersion) {
         if (uiState.projectLoadVersion > 0) {
-            viewportState.resetTo1to1()
+            viewportState.requestFit()
         }
     }
 
@@ -367,7 +367,6 @@ fun MainScreenContent(
             onStartProject = {
                 focusRequester.requestFocus()
                 onStartProject(false)
-                viewportState.resetTo1to1()
             },
             onOpenProject = {
                 focusRequester.requestFocus()

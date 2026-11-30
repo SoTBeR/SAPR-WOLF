@@ -14,7 +14,7 @@ import ru.sotber.sapr_wolf.model.SectionResult
 import ru.sotber.sapr_wolf.model.nodeCount
 import ru.sotber.sapr_wolf.postprocessor.calculateSection
 import ru.sotber.sapr_wolf.ui.ViewportState
-import ru.sotber.sapr_wolf.ui.formatCalculationValue
+import ru.sotber.sapr_wolf.ui.formatCanvasValue
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -350,7 +350,7 @@ private fun DrawScope.drawEpureValueLabel(
     textMeasurer: TextMeasurer,
     textStyle: TextStyle,
 ) {
-    val labelText = formatCalculationValue(abs(value))
+    val labelText = formatCanvasValue(abs(value))
     val layout = textMeasurer.measure(
         text = labelText,
         style = textStyle.copy(color = palette.labelText),

@@ -21,17 +21,22 @@ import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.sotber.sapr_wolf.model.Construction
 import ru.sotber.sapr_wolf.model.Rod
 import ru.sotber.sapr_wolf.model.nodeCount
 import ru.sotber.sapr_wolf.ui.CalculationState
+import ru.sotber.sapr_wolf.ui.ViewportContentBounds
+import ru.sotber.sapr_wolf.ui.ViewportFitPadding
 import ru.sotber.sapr_wolf.ui.ViewportState
-import ru.sotber.sapr_wolf.ui.formatCalculationValue
+import ru.sotber.sapr_wolf.ui.formatCanvasValue
 import ru.sotber.sapr_wolf.ui.modifiers.pointerCursor
 import ru.sotber.sapr_wolf.ui.theme.MaterialThemeExtraColors
 import ru.sotber.sapr_wolf.ui.theme.MonoSmallTextStyle
@@ -102,6 +107,11 @@ private object CanvasDefaults {
     const val BASE_ADD_BUTTON_BORDER_STROKE = 1.5f
     const val BASE_ADD_BUTTON_PLUS_STROKE = 2f
     const val MIN_ADD_BUTTON_HIT_RADIUS = 12f
+
+    const val BASE_LABEL_ESTIMATED_HEIGHT = 16f
+    const val FIT_SAFE_PADDING_TOP_DP = 96f
+    const val FIT_SAFE_PADDING_BOTTOM_DP = 48f
+    const val FIT_SAFE_PADDING_HORIZONTAL_DP = 48f
 }
 
 private data class CanvasPalette(
@@ -213,14 +223,48 @@ fun ConstructionCanvas(
     val showLoads = !isResultMode
     val currentShowAddButtons by rememberUpdatedState(showLoads)
     var isPointerOverInteractive by remember { mutableStateOf(false) }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val fitPadding = remember(density) {
+        with(density) {
+            ViewportFitPadding(
+                top = CanvasDefaults.FIT_SAFE_PADDING_TOP_DP.dp.toPx(),
+                bottom = CanvasDefaults.FIT_SAFE_PADDING_BOTTOM_DP.dp.toPx(),
+                horizontal = CanvasDefaults.FIT_SAFE_PADDING_HORIZONTAL_DP.dp.toPx(),
+            )
+        }
+    }
+    val currentFitPadding by rememberUpdatedState(fitPadding)
+
+    LaunchedEffect(viewportState.isInitialized, canvasSize, construction, fitPadding) {
+        if (!viewportState.isInitialized && canvasSize.width > 0 && canvasSize.height > 0) {
+            viewportState.fitToBounds(
+                canvasWidth = canvasSize.width.toFloat(),
+                canvasHeight = canvasSize.height.toFloat(),
+                bounds = construction.computeCanvasContentBounds(),
+                padding = fitPadding,
+            )
+        }
+    }
 
     Canvas(
         modifier = modifier
             .fillMaxSize()
             .pointerCursor(enabled = isPointerOverInteractive)
             .onSizeChanged { intSize ->
-                if (!viewportState.isInitialized && intSize.width > 0) {
-                    viewportState.fitToView(intSize.width.toFloat(), currentTotalLength)
+                val sizeChanged = intSize != canvasSize
+                canvasSize = intSize
+                if (
+                    intSize.width > 0 &&
+                    intSize.height > 0 &&
+                    (!viewportState.isInitialized || (sizeChanged && viewportState.isAutoFitActive))
+                ) {
+                    viewportState.fitToBounds(
+                        canvasWidth = intSize.width.toFloat(),
+                        canvasHeight = intSize.height.toFloat(),
+                        bounds = currentConstruction.computeCanvasContentBounds(),
+                        padding = currentFitPadding,
+                    )
                 }
             }
             .onPointerEvent(PointerEventType.Move) { event ->
@@ -286,10 +330,6 @@ fun ConstructionCanvas(
     ) {
         val canvasWidth = size.width
         val canvasHeight = size.height
-
-        if (!viewportState.isInitialized && canvasWidth > 0f) {
-            viewportState.fitToView(canvasWidth, totalLength)
-        }
 
         val centerY = canvasHeight / 2f + viewportState.panY
         val scale = viewportState.scaleFactor
@@ -665,6 +705,79 @@ internal fun Construction.displaySectionWorldX(rodIndex: Int, localX: Double): D
     return displayNodePositionOnAxis(rodIndex) + displayRodLength(rod) * fraction
 }
 
+internal fun Construction.computeCanvasContentBounds(): ViewportContentBounds? {
+    if (rods.isEmpty()) return null
+
+    val worldBaseWidthPx = (displayTotalLength() * ViewportState.BASE_ZOOM).toFloat()
+    val totalNodes = nodeCount
+    val firstNodeForce = nodeForces.firstOrNull() ?: 0.0
+    val lastNodeForce = nodeForces.getOrNull(totalNodes - 1) ?: 0.0
+
+    val leftForceClearance = if (firstNodeForce < -CanvasDefaults.FLOAT_EPSILON) {
+        CanvasDefaults.BASE_NODAL_FORCE_ARROW_LEN
+    } else {
+        0f
+    }
+    val rightForceClearance = if (lastNodeForce > CanvasDefaults.FLOAT_EPSILON) {
+        CanvasDefaults.BASE_NODAL_FORCE_ARROW_LEN
+    } else {
+        0f
+    }
+
+    val addButtonBaseExtent = CanvasDefaults.BASE_ADD_BUTTON_OFFSET + CanvasDefaults.BASE_ADD_BUTTON_RADIUS
+    val leftBasePx = addButtonBaseExtent + leftForceClearance
+    val rightBasePx = addButtonBaseExtent + rightForceClearance
+
+    val maxRodHalfHeight = rods.maxOf { baseRodHeight(it) } / 2f
+    val maxSupportHalfHeight = fixedNodes
+        .filter { it in 0 until totalNodes }
+        .maxOfOrNull { nodeIdx ->
+            maxOf(
+                CanvasDefaults.BASE_SUPPORT_MIN_HEIGHT,
+                maxAdjacentBaseRodHeight(this, nodeIdx) + CanvasDefaults.BASE_SUPPORT_EXTRA_MARGIN,
+            ) / 2f
+        } ?: 0f
+
+    val maxDistributedLoadTop = rods
+        .filter { abs(it.distributedLoad) > CanvasDefaults.FLOAT_EPSILON }
+        .maxOfOrNull { rod ->
+            baseRodHeight(rod) / 2f + CanvasDefaults.BASE_Q_TEXT_GAP_Y + CanvasDefaults.BASE_LABEL_ESTIMATED_HEIGHT
+        } ?: 0f
+
+    val hasAnyNodalForce = nodeForces
+        .take(totalNodes)
+        .any { abs(it) > CanvasDefaults.FLOAT_EPSILON }
+    val nodalForceTop = if (hasAnyNodalForce) {
+        CanvasDefaults.BASE_NODAL_FORCE_TEXT_GAP_Y + CanvasDefaults.BASE_LABEL_ESTIMATED_HEIGHT
+    } else {
+        0f
+    }
+
+    val topBasePx = maxOf(
+        maxRodHalfHeight,
+        maxSupportHalfHeight,
+        maxDistributedLoadTop,
+        nodalForceTop,
+        CanvasDefaults.BASE_ADD_BUTTON_RADIUS,
+    )
+    val dimensionBottom = maxRodHalfHeight +
+        CanvasDefaults.BASE_DIMENSION_OFFSET_Y +
+        CanvasDefaults.BASE_DIMENSION_NOTCH_HALF_LEN
+    val bottomBasePx = maxOf(
+        dimensionBottom,
+        maxSupportHalfHeight,
+        CanvasDefaults.BASE_ADD_BUTTON_RADIUS,
+    )
+
+    return ViewportContentBounds(
+        leftBasePx = leftBasePx,
+        rightBasePx = rightBasePx,
+        topBasePx = topBasePx,
+        bottomBasePx = bottomBasePx,
+        worldBaseWidthPx = worldBaseWidthPx,
+    )
+}
+
 private fun baseRodHeight(rod: Rod): Float {
     return (rod.crossSectionArea * CanvasDefaults.BASE_ROD_HEIGHT_PER_AREA)
         .toFloat()
@@ -897,7 +1010,7 @@ private fun DrawScope.drawRodsAndDimensions(
         )
 
         val lengthText = textMeasurer.measure(
-            text = "${formatCalculationValue(rod.length)}L",
+            text = "${formatCanvasValue(rod.length)}L",
             style = textStyle.copy(color = palette.dimension),
         )
         drawText(
@@ -1032,7 +1145,7 @@ private fun DrawScope.drawNodalForce(
     }
     drawPath(path = arrowPath, color = color)
 
-    val text = textMeasurer.measure("${formatCalculationValue(abs(force))}F", textStyle.copy(color = color))
+    val text = textMeasurer.measure("${formatCanvasValue(abs(force))}F", textStyle.copy(color = color))
     drawText(
         textLayoutResult = text,
         topLeft = Offset(
@@ -1093,7 +1206,7 @@ private fun DrawScope.drawDistributedLoad(
         }
     }
 
-    val text = textMeasurer.measure("${formatCalculationValue(abs(load))}q", textStyle.copy(color = color))
+    val text = textMeasurer.measure("${formatCanvasValue(abs(load))}q", textStyle.copy(color = color))
     drawText(
         textLayoutResult = text,
         topLeft = Offset(
@@ -1217,7 +1330,7 @@ private fun DrawScope.drawProcessorResults(
         result.displacements.getOrNull(nodeIdx)?.let { delta ->
             drawCenteredLabel(
                 textMeasurer = textMeasurer,
-                text = "Δ${nodeIdx + 1} = ${formatCalculationValue(delta)}",
+                text = "Δ${nodeIdx + 1} = ${formatCanvasValue(delta)}",
                 centerX = nodeX,
                 bottomY = displacementBottomY,
                 color = palette.forceAndLoad,
@@ -1228,7 +1341,7 @@ private fun DrawScope.drawProcessorResults(
         result.reactions[nodeIdx]?.let { reaction ->
             drawCenteredLabel(
                 textMeasurer = textMeasurer,
-                text = "R${nodeIdx + 1} = ${formatCalculationValue(reaction)}",
+                text = "R${nodeIdx + 1} = ${formatCanvasValue(reaction)}",
                 centerX = nodeX,
                 bottomY = reactionBottomY,
                 color = palette.onNode,
