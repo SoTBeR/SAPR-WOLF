@@ -103,7 +103,7 @@ fun MainScreenContent(
     onInspectSection: (Int, Double) -> Unit = { _, _ -> },
     onToggleTheme: () -> Unit = {},
     onExportReport: () -> Unit = {},
-    onConfirmExportReport: (ReportFormat, Boolean) -> Unit = { _, _ -> },
+    onConfirmExportReport: (ReportFormat, Boolean, Boolean) -> Unit = { _, _, _ -> },
     onDismissExportReportDialog: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
     onDismissHelpDialog: () -> Unit = {},
@@ -437,7 +437,7 @@ fun MainScreenContent(
         if (uiState.isExportReportDialogOpen) {
             ExportReportDialog(
                 onSelectFormat = { format, openAfterExport ->
-                    onConfirmExportReport(format, openAfterExport)
+                    onConfirmExportReport(format, openAfterExport, extraColors.isDark)
                     focusRequester.requestFocus()
                 },
                 onDismiss = {

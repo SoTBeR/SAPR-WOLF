@@ -163,9 +163,52 @@ class PostprocessorTest {
         assertTrue(html.contains(">4F<"))
         assertTrue(html.contains(">2L<"))
         assertTrue(html.contains("#d92d20")) // overloaded rod highlight
+        assertTrue(html.contains("Опоры в узлах: 1, 3"))
         assertFalse(html.contains("NaN"))
 
         val txt = buildReport(construction, displacements, projectName = "Тест SVG", format = ReportFormat.Text)
+        assertTrue(txt.contains("Опоры в узлах: 1, 3"))
         assertFalse(txt.contains("<svg"))
+    }
+
+    @Test
+    fun testHtmlReportThemeAndInteractiveControls() {
+        val construction = Construction(
+            rods = listOf(
+                Rod(length = 2.0, crossSectionArea = 1.0, elasticModulus = 2e5, allowableStress = 160.0, distributedLoad = 0.0),
+            ),
+            nodeForces = listOf(0.0, 10.0),
+            fixedNodes = setOf(0),
+        )
+        val displacements = calculateDisplacements(construction).getOrThrow()
+
+        val darkHtml = buildReport(
+            construction = construction,
+            displacements = displacements,
+            projectName = "Тёмный отчёт",
+            format = ReportFormat.Html,
+            isDarkTheme = true,
+        )
+        assertTrue(darkHtml.contains("data-theme=\"dark\""))
+        assertTrue(darkHtml.contains("data-sci=\"off\""))
+        assertTrue(darkHtml.contains("id=\"toggle-theme\""))
+        assertTrue(darkHtml.contains("id=\"toggle-sci\""))
+        assertTrue(darkHtml.contains("id=\"btn-print\""))
+        assertTrue(darkHtml.contains("data-epure-filter=\"all\""))
+        assertTrue(darkHtml.contains("data-epure-filter=\"axialforce\""))
+        assertTrue(darkHtml.contains("data-epure-filter=\"normalstress\""))
+        assertTrue(darkHtml.contains("data-epure-filter=\"displacement\""))
+        assertTrue(darkHtml.contains("data-sci=\"2E5\""))
+        assertTrue(darkHtml.contains("data-sci=\"1E-4\""))
+        assertTrue(darkHtml.contains("@media print"))
+
+        val lightHtml = buildReport(
+            construction = construction,
+            displacements = displacements,
+            projectName = "Светлый отчёт",
+            format = ReportFormat.Html,
+            isDarkTheme = false,
+        )
+        assertTrue(lightHtml.contains("data-theme=\"light\""))
     }
 }

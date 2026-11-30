@@ -85,26 +85,26 @@ private object SvgDefaults {
 
 private object SvgPalette {
     // Matches LightColorScheme + LightSaprExtraColors from Theme.kt / Color.kt
-    const val CANVAS_BASE = "#f8f8fa"
-    const val CANVAS_DOTS = "rgba(0, 0, 0, 0.09)"
-    const val AXIS = "rgba(0, 0, 0, 0.16)"
-    const val ROD_FILL = "rgba(0, 0, 0, 0.04)"
-    const val ROD_BORDER = "rgba(0, 0, 0, 0.16)"
-    const val ROD_OVERLOAD_FILL = "rgba(217, 45, 32, 0.22)"
-    const val ROD_OVERLOAD_BORDER = "#d92d20"
-    const val NODE_FILL = "rgba(255, 255, 255, 0.60)"
-    const val NODE_BORDER = "rgba(0, 0, 0, 0.16)"
-    const val ON_NODE = "#111113"
-    const val FORCE_AND_LOAD = "#111113"
-    const val DIMENSION = "#6e6e73"
-    const val SUPPORT_HATCH = "#6e6e73"
+    const val CANVAS_BASE = "var(--svg-canvas-base)"
+    const val CANVAS_DOTS = "var(--svg-canvas-dots)"
+    const val AXIS = "var(--svg-axis)"
+    const val ROD_FILL = "var(--svg-rod-fill)"
+    const val ROD_BORDER = "var(--svg-rod-border)"
+    const val ROD_OVERLOAD_FILL = "var(--svg-rod-overload-fill)"
+    const val ROD_OVERLOAD_BORDER = "var(--svg-rod-overload-border)"
+    const val NODE_FILL = "var(--svg-node-fill)"
+    const val NODE_BORDER = "var(--svg-node-border)"
+    const val ON_NODE = "var(--svg-on-node)"
+    const val FORCE_AND_LOAD = "var(--svg-force-load)"
+    const val DIMENSION = "var(--svg-dimension)"
+    const val SUPPORT_HATCH = "var(--svg-support-hatch)"
 
-    const val EPURE_AXIS = "#111113"
-    const val EPURE_GUIDE = DIMENSION
-    const val EPURE_STROKE = "#111113"
-    const val EPURE_HATCH = "rgba(17, 17, 19, 0.75)"
-    const val EPURE_FILL = "rgba(17, 17, 19, 0.05)"
-    const val EPURE_LABEL = "#111113"
+    const val EPURE_AXIS = "var(--svg-epure-axis)"
+    const val EPURE_GUIDE = "var(--svg-epure-guide)"
+    const val EPURE_STROKE = "var(--svg-epure-stroke)"
+    const val EPURE_HATCH = "var(--svg-epure-hatch)"
+    const val EPURE_FILL = "var(--svg-epure-fill)"
+    const val EPURE_LABEL = "var(--svg-epure-label)"
 }
 
 private enum class SvgEpureComponent(val symbol: String) {
@@ -213,11 +213,11 @@ internal fun buildConstructionAndEpuresSvg(
     val lastAxisY = firstAxisY + (components.size - 1) * SvgDefaults.EPURE_BAND_SPACING
     val guideTopY = commonDimY + 10.0
     val guideBottomY = lastAxisY + SvgDefaults.EPURE_HALF_HEIGHT + 16.0
-    val svgHeight = guideBottomY + SvgDefaults.BOTTOM_PADDING
+    val singleGuideBottomY = firstAxisY + SvgDefaults.EPURE_HALF_HEIGHT + 16.0; val singleSvgHeight = singleGuideBottomY + SvgDefaults.BOTTOM_PADDING; val svgHeight = guideBottomY + SvgDefaults.BOTTOM_PADDING
 
     val sb = StringBuilder()
     sb.appendLine(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" " +
+        "<svg id=\"report-svg\" xmlns=\"http://www.w3.org/2000/svg\" data-width=\"${fmt(SvgDefaults.SVG_WIDTH)}\" data-full-height=\"${fmt(svgHeight)}\" data-single-height=\"${fmt(singleSvgHeight)}\" data-band-spacing=\"${fmt(SvgDefaults.EPURE_BAND_SPACING)}\" data-guide-bottom-full=\"${fmt(guideBottomY)}\" data-guide-bottom-single=\"${fmt(singleGuideBottomY)}\" " +
             "viewBox=\"0 0 ${fmt(SvgDefaults.SVG_WIDTH)} ${fmt(svgHeight)}\" " +
             "width=\"100%\" role=\"img\" aria-label=\"Конструкция, расчётная схема и эпюры\">"
     )
@@ -236,11 +236,11 @@ internal fun buildConstructionAndEpuresSvg(
 
     // Canvas background + dot grid (matching ConstructionCanvas)
     sb.appendLine(
-        "  <rect x=\"0\" y=\"0\" width=\"${fmt(SvgDefaults.SVG_WIDTH)}\" height=\"${fmt(svgHeight)}\" " +
+        "  <rect class=\"svg-bg-rect\" x=\"0\" y=\"0\" width=\"${fmt(SvgDefaults.SVG_WIDTH)}\" height=\"${fmt(svgHeight)}\" " +
             "rx=\"8\" fill=\"${SvgPalette.CANVAS_BASE}\"/>"
     )
     sb.appendLine(
-        "  <rect x=\"0\" y=\"0\" width=\"${fmt(SvgDefaults.SVG_WIDTH)}\" height=\"${fmt(svgHeight)}\" " +
+        "  <rect class=\"svg-bg-rect\" x=\"0\" y=\"0\" width=\"${fmt(SvgDefaults.SVG_WIDTH)}\" height=\"${fmt(svgHeight)}\" " +
             "rx=\"8\" fill=\"url(#sapr-dot-grid)\"/>"
     )
 
@@ -325,10 +325,10 @@ internal fun buildConstructionAndEpuresSvg(
                 "x2=\"${fmt(xRight)}\" y2=\"${fmt(commonDimY + SvgDefaults.DIMENSION_NOTCH_HALF_LEN)}\" " +
                 "stroke=\"${SvgPalette.DIMENSION}\" stroke-width=\"${fmt(SvgDefaults.LINE_STROKE_WIDTH)}\"/>"
         )
-        val lengthLabel = "${formatReportNumber(rod.length)}L"
+        val lengthPlain = formatReportNumber(rod.length); val lengthSci = formatReportScientificNumber(rod.length); val lengthLabel = "${lengthPlain}L"
         sb.appendLine(
             "    <text x=\"${fmt(centerX)}\" y=\"${fmt(commonDimY - SvgDefaults.DIMENSION_TEXT_GAP_Y)}\" " +
-                "text-anchor=\"middle\" fill=\"${SvgPalette.DIMENSION}\" class=\"svg-mono\">$lengthLabel</text>"
+                "text-anchor=\"middle\" fill=\"${SvgPalette.DIMENSION}\" class=\"svg-mono num\" data-plain=\"$lengthPlain\" data-sci=\"$lengthSci\" data-suffix=\"L\">$lengthLabel</text>"
         )
     }
     sb.appendLine("  </g>")
@@ -411,7 +411,7 @@ internal fun buildConstructionAndEpuresSvg(
     for (nodeIdx in 0 until totalNodes) {
         val x = nodeX[nodeIdx]
         sb.appendLine(
-            "    <line x1=\"${fmt(x)}\" y1=\"${fmt(guideTopY)}\" " +
+            "    <line class=\"svg-guide-line\" x1=\"${fmt(x)}\" y1=\"${fmt(guideTopY)}\" " +
                 "x2=\"${fmt(x)}\" y2=\"${fmt(guideBottomY)}\" " +
                 "stroke=\"${SvgPalette.EPURE_GUIDE}\" stroke-width=\"${fmt(SvgDefaults.EPURE_GUIDE_STROKE)}\" " +
                 "stroke-dasharray=\"4 4\"/>"
@@ -423,6 +423,7 @@ internal fun buildConstructionAndEpuresSvg(
     components.forEachIndexed { bandIndex, component ->
         val axisY = firstAxisY + bandIndex * SvgDefaults.EPURE_BAND_SPACING
         appendSingleEpureSvg(
+            bandIndex = bandIndex,
             sb = sb,
             construction = construction,
             displacements = displacements,
@@ -483,10 +484,10 @@ private fun appendDistributedLoadSvg(
         }
     }
 
-    val label = "${formatReportNumber(abs(load))}q"
+    val loadPlain = formatReportNumber(abs(load)); val loadSci = formatReportScientificNumber(abs(load)); val label = "${loadPlain}q"
     sb.appendLine(
         "    <text x=\"${fmt((xLeft + xRight) / 2.0)}\" y=\"${fmt(rectTop - SvgDefaults.Q_TEXT_GAP_Y)}\" " +
-            "text-anchor=\"middle\" fill=\"${SvgPalette.FORCE_AND_LOAD}\" class=\"svg-mono\">$label</text>"
+            "text-anchor=\"middle\" fill=\"${SvgPalette.FORCE_AND_LOAD}\" class=\"svg-mono num\" data-plain=\"$loadPlain\" data-sci=\"$loadSci\" data-suffix=\"q\">$label</text>"
     )
 }
 
@@ -553,15 +554,16 @@ private fun appendNodalForceSvg(
             "fill=\"${SvgPalette.FORCE_AND_LOAD}\"/>"
     )
 
-    val label = "${formatReportNumber(abs(force))}F"
+    val forcePlain = formatReportNumber(abs(force)); val forceSci = formatReportScientificNumber(abs(force)); val label = "${forcePlain}F"
     val anchor = if (direction > 0.0) "start" else "end"
     sb.appendLine(
         "    <text x=\"${fmt(startX)}\" y=\"${fmt(centerY - SvgDefaults.NODAL_FORCE_TEXT_GAP_Y)}\" " +
-            "text-anchor=\"$anchor\" fill=\"${SvgPalette.FORCE_AND_LOAD}\" class=\"svg-mono\">$label</text>"
+            "text-anchor=\"$anchor\" fill=\"${SvgPalette.FORCE_AND_LOAD}\" class=\"svg-mono num\" data-plain=\"$forcePlain\" data-sci=\"$forceSci\" data-suffix=\"F\">$label</text>"
     )
 }
 
 private fun appendSingleEpureSvg(
+    bandIndex: Int,
     sb: StringBuilder,
     construction: Construction,
     displacements: DoubleArray,
@@ -599,7 +601,7 @@ private fun appendSingleEpureSvg(
         0.0
     }
 
-    sb.appendLine("  <g class=\"epure-${component.name.lowercase()}\">")
+    sb.appendLine("  <g class=\"epure-${component.name.lowercase()}\" data-epure=\"${component.name.lowercase()}\" data-band-index=\"$bandIndex\">")
 
     // Component title on the left of the zero axis
     sb.appendLine(
@@ -728,7 +730,7 @@ private fun appendEpureValueLabelSvg(
     align: SvgLabelAlign,
     screenPoints: List<Triple<Double, Double, Double>>,
 ) {
-    val labelText = formatReportNumber(abs(value))
+    val labelText = formatReportNumber(abs(value)); val labelSci = formatReportScientificNumber(abs(value))
     val estimatedWidth = labelText.length * SvgDefaults.CHAR_WIDTH_ESTIMATE
     val spanLeft = when (align) {
         SvgLabelAlign.Left -> anchorX
@@ -754,7 +756,7 @@ private fun appendEpureValueLabelSvg(
 
     sb.appendLine(
         "    <text x=\"${fmt(anchorX)}\" y=\"${fmt(textBaselineY)}\" " +
-            "text-anchor=\"$textAnchor\" fill=\"${SvgPalette.EPURE_LABEL}\" class=\"svg-mono\">$labelText</text>"
+            "text-anchor=\"$textAnchor\" fill=\"${SvgPalette.EPURE_LABEL}\" class=\"svg-mono num\" data-plain=\"$labelText\" data-sci=\"$labelSci\">$labelText</text>"
     )
 }
 

@@ -15,6 +15,7 @@ import androidx.compose.ui.window.DialogProperties
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import ru.sotber.sapr_wolf.ui.components.shader.BrushedSilverText
 import ru.sotber.sapr_wolf.ui.modifiers.pointerCursor
 import ru.sotber.sapr_wolf.ui.theme.MaterialThemeExtraColors
 import ru.sotber.sapr_wolf.ui.theme.MaterialThemeSpacing
@@ -350,13 +351,16 @@ private fun HelpAboutContent() {
             )
         }
 
-        Text(
-            text = stringResource(Res.string.powered_by_sapp),
-            style = MonoSmallTextStyle,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier.fillMaxWidth(),
-        )
+        ) {
+            BrushedSilverText(
+                text = stringResource(Res.string.powered_by_sapp),
+                style = MonoSmallTextStyle,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 

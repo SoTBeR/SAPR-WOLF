@@ -138,6 +138,7 @@ class MainViewModel(
     fun exportReport(
         format: ReportFormat,
         openAfterExport: Boolean = false,
+        isDarkTheme: Boolean = false,
     ) {
         val current = _uiState.value
         val result = current.calculationState as? CalculationState.Success ?: return
@@ -152,6 +153,7 @@ class MainViewModel(
                     displacements = result.displacements.toDoubleArray(),
                     projectName = current.projectName,
                     format = format,
+                    isDarkTheme = isDarkTheme,
                 )
                 val defaultFileName = current.projectName
                     ?: runCatching { getString(Res.string.dialog_default_project_filename) }
