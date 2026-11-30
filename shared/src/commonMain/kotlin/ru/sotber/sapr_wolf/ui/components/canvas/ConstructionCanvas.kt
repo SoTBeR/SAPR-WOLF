@@ -36,6 +36,7 @@ import ru.sotber.sapr_wolf.ui.CalculationState
 import ru.sotber.sapr_wolf.ui.ViewportContentBounds
 import ru.sotber.sapr_wolf.ui.ViewportFitPadding
 import ru.sotber.sapr_wolf.ui.ViewportState
+import ru.sotber.sapr_wolf.ui.formatCanvasLabeledValue
 import ru.sotber.sapr_wolf.ui.formatCanvasValue
 import ru.sotber.sapr_wolf.ui.modifiers.pointerCursor
 import ru.sotber.sapr_wolf.ui.theme.MaterialThemeExtraColors
@@ -1010,7 +1011,7 @@ private fun DrawScope.drawRodsAndDimensions(
         )
 
         val lengthText = textMeasurer.measure(
-            text = "${formatCanvasValue(rod.length)}L",
+            text = formatCanvasLabeledValue(rod.length, "L"),
             style = textStyle.copy(color = palette.dimension),
         )
         drawText(
@@ -1145,7 +1146,7 @@ private fun DrawScope.drawNodalForce(
     }
     drawPath(path = arrowPath, color = color)
 
-    val text = textMeasurer.measure("${formatCanvasValue(abs(force))}F", textStyle.copy(color = color))
+    val text = textMeasurer.measure(formatCanvasLabeledValue(abs(force), "F"), textStyle.copy(color = color))
     drawText(
         textLayoutResult = text,
         topLeft = Offset(
@@ -1206,7 +1207,7 @@ private fun DrawScope.drawDistributedLoad(
         }
     }
 
-    val text = textMeasurer.measure("${formatCanvasValue(abs(load))}q", textStyle.copy(color = color))
+    val text = textMeasurer.measure(formatCanvasLabeledValue(abs(load), "q"), textStyle.copy(color = color))
     drawText(
         textLayoutResult = text,
         topLeft = Offset(

@@ -119,6 +119,9 @@ private fun SvgEpureComponent.extractValue(section: SectionResult): Double = whe
     SvgEpureComponent.Displacement -> section.displacement
 }
 
+private fun formatSvgLabeledValue(formattedMagnitude: String, symbol: String): String =
+    if (formattedMagnitude == "1") symbol else "$formattedMagnitude$symbol"
+
 private enum class SvgLabelAlign { Left, Center, Right }
 
 internal fun buildConstructionAndEpuresSvg(
@@ -325,10 +328,10 @@ internal fun buildConstructionAndEpuresSvg(
                 "x2=\"${fmt(xRight)}\" y2=\"${fmt(commonDimY + SvgDefaults.DIMENSION_NOTCH_HALF_LEN)}\" " +
                 "stroke=\"${SvgPalette.DIMENSION}\" stroke-width=\"${fmt(SvgDefaults.LINE_STROKE_WIDTH)}\"/>"
         )
-        val lengthPlain = formatReportNumber(rod.length); val lengthSci = formatReportScientificNumber(rod.length); val lengthLabel = "${lengthPlain}L"
+        val lengthPlain = formatSvgLabeledValue(formatReportNumber(rod.length), "L"); val lengthSci = formatSvgLabeledValue(formatReportScientificNumber(rod.length), "L"); val lengthLabel = lengthPlain
         sb.appendLine(
             "    <text x=\"${fmt(centerX)}\" y=\"${fmt(commonDimY - SvgDefaults.DIMENSION_TEXT_GAP_Y)}\" " +
-                "text-anchor=\"middle\" fill=\"${SvgPalette.DIMENSION}\" class=\"svg-mono num\" data-plain=\"$lengthPlain\" data-sci=\"$lengthSci\" data-suffix=\"L\">$lengthLabel</text>"
+                "text-anchor=\"middle\" fill=\"${SvgPalette.DIMENSION}\" class=\"svg-mono num\" data-plain=\"$lengthPlain\" data-sci=\"$lengthSci\">$lengthLabel</text>"
         )
     }
     sb.appendLine("  </g>")
@@ -484,10 +487,10 @@ private fun appendDistributedLoadSvg(
         }
     }
 
-    val loadPlain = formatReportNumber(abs(load)); val loadSci = formatReportScientificNumber(abs(load)); val label = "${loadPlain}q"
+    val loadPlain = formatSvgLabeledValue(formatReportNumber(abs(load)), "q"); val loadSci = formatSvgLabeledValue(formatReportScientificNumber(abs(load)), "q"); val label = loadPlain
     sb.appendLine(
         "    <text x=\"${fmt((xLeft + xRight) / 2.0)}\" y=\"${fmt(rectTop - SvgDefaults.Q_TEXT_GAP_Y)}\" " +
-            "text-anchor=\"middle\" fill=\"${SvgPalette.FORCE_AND_LOAD}\" class=\"svg-mono num\" data-plain=\"$loadPlain\" data-sci=\"$loadSci\" data-suffix=\"q\">$label</text>"
+            "text-anchor=\"middle\" fill=\"${SvgPalette.FORCE_AND_LOAD}\" class=\"svg-mono num\" data-plain=\"$loadPlain\" data-sci=\"$loadSci\">$label</text>"
     )
 }
 
@@ -554,11 +557,11 @@ private fun appendNodalForceSvg(
             "fill=\"${SvgPalette.FORCE_AND_LOAD}\"/>"
     )
 
-    val forcePlain = formatReportNumber(abs(force)); val forceSci = formatReportScientificNumber(abs(force)); val label = "${forcePlain}F"
+    val forcePlain = formatSvgLabeledValue(formatReportNumber(abs(force)), "F"); val forceSci = formatSvgLabeledValue(formatReportScientificNumber(abs(force)), "F"); val label = forcePlain
     val anchor = if (direction > 0.0) "start" else "end"
     sb.appendLine(
         "    <text x=\"${fmt(startX)}\" y=\"${fmt(centerY - SvgDefaults.NODAL_FORCE_TEXT_GAP_Y)}\" " +
-            "text-anchor=\"$anchor\" fill=\"${SvgPalette.FORCE_AND_LOAD}\" class=\"svg-mono num\" data-plain=\"$forcePlain\" data-sci=\"$forceSci\" data-suffix=\"F\">$label</text>"
+            "text-anchor=\"$anchor\" fill=\"${SvgPalette.FORCE_AND_LOAD}\" class=\"svg-mono num\" data-plain=\"$forcePlain\" data-sci=\"$forceSci\">$label</text>"
     )
 }
 

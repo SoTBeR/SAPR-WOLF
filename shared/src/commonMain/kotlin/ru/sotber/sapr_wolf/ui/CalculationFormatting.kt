@@ -125,6 +125,11 @@ internal fun formatCanvasValue(
     )
 }
 
+internal fun formatCanvasLabeledValue(magnitude: Double, symbol: String): String {
+    val formatted = formatCanvasValue(magnitude)
+    return if (formatted == "1") symbol else "$formatted$symbol"
+}
+
 private fun formatScientificCompact(
     value: Double,
     significantDigits: Int,

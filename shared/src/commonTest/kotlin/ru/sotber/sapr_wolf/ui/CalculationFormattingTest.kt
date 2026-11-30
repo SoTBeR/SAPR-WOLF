@@ -106,4 +106,14 @@ class CalculationFormattingTest {
         // Экстремальные порядки Double
         assertEquals("1E305", formatCanvasValue(1e305))
     }
+
+    @Test
+    fun formatCanvasLabeledValueOmitsUnitCoefficient() {
+        assertEquals("L", formatCanvasLabeledValue(1.0, "L"))
+        assertEquals("F", formatCanvasLabeledValue(1.0, "F"))
+        assertEquals("q", formatCanvasLabeledValue(1.0, "q"))
+        assertEquals("2L", formatCanvasLabeledValue(2.0, "L"))
+        assertEquals("1.5q", formatCanvasLabeledValue(1.5, "q"))
+        assertEquals("1.5E6F", formatCanvasLabeledValue(1_500_000.0, "F"))
+    }
 }

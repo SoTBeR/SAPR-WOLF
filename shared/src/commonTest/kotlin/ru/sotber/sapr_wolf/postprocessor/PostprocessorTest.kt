@@ -162,6 +162,7 @@ class PostprocessorTest {
         assertTrue(html.contains(">2q<"))
         assertTrue(html.contains(">4F<"))
         assertTrue(html.contains(">2L<"))
+        assertTrue(html.contains(">L<"))
         assertTrue(html.contains("#d92d20")) // overloaded rod highlight
         assertTrue(html.contains("Опоры в узлах: 1, 3"))
         assertFalse(html.contains("NaN"))
