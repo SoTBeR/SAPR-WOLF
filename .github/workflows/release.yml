@@ -1,0 +1,383 @@
+name: Release Installers
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия приложения в формате MAJOR.MINOR.PATCH (например, 1.0.0; MAJOR >= 1)"
+        required: false
+        default: "1.0.0"
+        type: string
+      publish_release:
+        description: "Опубликовать GitHub Release"
+        required: false
+        default: false
+        type: boolean
+      draft:
+        description: "Создать релиз как черновик (Draft)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare Release Metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app_version: ${{ steps.meta.outputs.app_version }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+      tag_name: ${{ steps.meta.outputs.tag_name }}
+      should_publish: ${{ steps.meta.outputs.should_publish }}
+      is_draft: ${{ steps.meta.outputs.is_draft }}
+    steps:
+      - name: Resolve and validate version
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PUBLISH: ${{ inputs.publish_release }}
+          INPUT_DRAFT: ${{ inputs.draft }}
+        run: |
+          set -euo pipefail
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            RAW_VERSION="${REF_NAME#v}"
+            SHOULD_PUBLISH="true"
+            IS_DRAFT="false"
+          else
+            RAW_VERSION="${INPUT_VERSION#v}"
+            SHOULD_PUBLISH="${INPUT_PUBLISH:-false}"
+            IS_DRAFT="${INPUT_DRAFT:-true}"
+          fi
+
+          if [[ ! "$RAW_VERSION" =~ ^[1-9][0-9]*\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Некорректная версия '$RAW_VERSION'. Ожидается формат MAJOR.MINOR.PATCH с MAJOR >= 1 (требование jpackage для MSI/DMG), например 1.0.0."
+            exit 1
+          fi
+
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$RAW_VERSION"
+          VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          TAG_NAME="v${RAW_VERSION}"
+
+          echo "app_version=$RAW_VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          echo "should_publish=$SHOULD_PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "is_draft=$IS_DRAFT" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Параметры релизной сборки"
+            echo "- **Версия:** \`$RAW_VERSION\`"
+            echo "- **Тег:** \`$TAG_NAME\`"
+            echo "- **Android versionCode:** \`$VERSION_CODE\`"
+            echo "- **Публикация GitHub Release:** \`$SHOULD_PUBLISH\` (draft: \`$IS_DRAFT\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    name: Security & Unit Tests Gate
+    runs-on: ubuntu-latest
+    needs: prepare
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Accept Android SDK licenses
+        run: |
+          if [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      - name: Run tests
+        run: |
+          chmod +x gradlew
+          ./gradlew :shared:jvmTest :shared:testAndroidHostTest --stacktrace
+
+  build-windows:
+    name: Build Windows Installer (.msi)
+    runs-on: windows-latest
+    needs: [prepare, verify]
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build MSI installer
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.app_version }}
+        run: |
+          .\gradlew.bat :desktopApp:packageMsi "-PappVersion=$env:APP_VERSION" --stacktrace
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $msi = Get-ChildItem -Path "desktopApp/build/compose/binaries/main/msi" -Filter "*.msi" | Select-Object -First 1
+          if (-not $msi) {
+            Write-Error "MSI installer was not generated."
+            exit 1
+          }
+          Copy-Item -Path $msi.FullName -Destination "dist/SAPR-WOLF-$env:APP_VERSION-windows-x64.msi"
+
+      - name: Upload Windows MSI
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-windows-msi
+          path: dist/*.msi
+          retention-days: 14
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS Installer (.dmg)
+    runs-on: macos-latest
+    needs: [prepare, verify]
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build DMG installer
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.app_version }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew :desktopApp:packageDmg "-PappVersion=$APP_VERSION" --stacktrace
+          mkdir -p dist
+          DMG_FILE="$(find desktopApp/build/compose/binaries/main/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
+          if [ -z "$DMG_FILE" ]; then
+            echo "::error::DMG installer was not generated."
+            exit 1
+          fi
+          cp "$DMG_FILE" "dist/SAPR-WOLF-${APP_VERSION}-macos-arm64.dmg"
+
+      - name: Upload macOS DMG
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-macos-dmg
+          path: dist/*.dmg
+          retention-days: 14
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Linux Installer (.deb)
+    runs-on: ubuntu-latest
+    needs: [prepare, verify]
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install DEB packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fakeroot binutils
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build DEB installer
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.app_version }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew :desktopApp:packageDeb "-PappVersion=$APP_VERSION" --stacktrace
+          mkdir -p dist
+          DEB_FILE="$(find desktopApp/build/compose/binaries/main/deb -maxdepth 1 -name '*.deb' | head -n 1)"
+          if [ -z "$DEB_FILE" ]; then
+            echo "::error::DEB installer was not generated."
+            exit 1
+          fi
+          cp "$DEB_FILE" "dist/SAPR-WOLF-${APP_VERSION}-linux-x64.deb"
+
+      - name: Upload Linux DEB
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-linux-deb
+          path: dist/*.deb
+          retention-days: 14
+          if-no-files-found: error
+
+  build-android:
+    name: Build Android Package (.apk)
+    runs-on: ubuntu-latest
+    needs: [prepare, verify]
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Accept Android SDK licenses
+        run: |
+          if [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      - name: Build APK (signed release if secrets are set, otherwise debug)
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.app_version }}
+          APP_VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          mkdir -p dist
+
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && \
+             [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && \
+             [ -n "${ANDROID_KEY_ALIAS:-}" ] && \
+             [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
+            KEYSTORE_FILE="$RUNNER_TEMP/release-keystore.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            export ANDROID_KEYSTORE_PATH="$KEYSTORE_FILE"
+
+            ./gradlew :androidApp:assembleRelease \
+              "-PappVersion=$APP_VERSION" \
+              "-PappVersionCode=$APP_VERSION_CODE" \
+              --stacktrace
+
+            APK_FILE="$(find androidApp/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
+            if [ -z "$APK_FILE" ]; then
+              echo "::error::Release APK was not generated."
+              exit 1
+            fi
+            cp "$APK_FILE" "dist/SAPR-WOLF-${APP_VERSION}-android-release.apk"
+          else
+            echo "::notice::Секреты Android keystore не заданы — собирается устанавливаемый debug APK."
+            ./gradlew :androidApp:assembleDebug \
+              "-PappVersion=$APP_VERSION" \
+              "-PappVersionCode=$APP_VERSION_CODE" \
+              --stacktrace
+
+            APK_FILE="$(find androidApp/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)"
+            if [ -z "$APK_FILE" ]; then
+              echo "::error::Debug APK was not generated."
+              exit 1
+            fi
+            cp "$APK_FILE" "dist/SAPR-WOLF-${APP_VERSION}-android-debug.apk"
+          fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release-keystore.jks"
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-android-apk
+          path: dist/*.apk
+          retention-days: 14
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs:
+      - prepare
+      - build-windows
+      - build-macos
+      - build-linux
+      - build-android
+    if: needs.prepare.outputs.should_publish == 'true'
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - name: Download all installers
+        uses: actions/download-artifact@v8
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+          APP_VERSION: ${{ needs.prepare.outputs.app_version }}
+          IS_DRAFT: ${{ needs.prepare.outputs.is_draft }}
+        run: |
+          set -euo pipefail
+
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" release-assets/* --clobber
+          else
+            DRAFT_FLAG=""
+            if [ "$IS_DRAFT" = "true" ]; then
+              DRAFT_FLAG="--draft"
+            fi
+            # shellcheck disable=SC2086
+            gh release create "$TAG_NAME" release-assets/* \
+              --title "SAPR-WOLF v${APP_VERSION}" \
+              --generate-notes \
+              $DRAFT_FLAG
+          fi
