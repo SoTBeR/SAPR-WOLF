@@ -29,7 +29,7 @@ compose.desktop {
         mainClass = "ru.sotber.sapr_wolf.MainKt"
 
         nativeDistributions {
-            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "SAPR-WOLF"
             packageVersion = resolvedAppVersion
             vendor = "SoTBeR"

@@ -77,7 +77,7 @@ jobs:
             echo "### Параметры релизной сборки"
             echo "- **Версия:** \`$RAW_VERSION\`"
             echo "- **Тег:** \`$TAG_NAME\`"
-            echo "- **Платформы:** Windows (\`.msi\`), macOS (\`.dmg\`)"
+            echo "- **Платформы:** Windows (\`.msi\`, \`.exe\`), macOS (\`.dmg\`)"
             echo "- **Публикация GitHub Release:** \`$SHOULD_PUBLISH\` (draft: \`$IS_DRAFT\`)"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -112,7 +112,7 @@ jobs:
           ./gradlew :shared:jvmTest --stacktrace
 
   build-windows:
-    name: Build Windows Installer (.msi)
+    name: Build Windows Installers (.msi, .exe)
     runs-on: windows-latest
     needs: [prepare, verify]
     timeout-minutes: 30
@@ -129,13 +129,14 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Build MSI installer
+      - name: Build MSI and EXE installers
         shell: pwsh
         env:
           APP_VERSION: ${{ needs.prepare.outputs.app_version }}
         run: |
-          .\gradlew.bat :desktopApp:packageMsi "-PappVersion=$env:APP_VERSION" --stacktrace
+          .\gradlew.bat :desktopApp:packageMsi :desktopApp:packageExe "-PappVersion=$env:APP_VERSION" --stacktrace
           New-Item -ItemType Directory -Force -Path dist | Out-Null
+
           $msi = Get-ChildItem -Path "desktopApp/build/compose/binaries/main/msi" -Filter "*.msi" | Select-Object -First 1
           if (-not $msi) {
             Write-Error "MSI installer was not generated."
@@ -143,11 +144,20 @@ jobs:
           }
           Copy-Item -Path $msi.FullName -Destination "dist/SAPR-WOLF-$env:APP_VERSION-windows-x64.msi"
 
-      - name: Upload Windows MSI
+          $exe = Get-ChildItem -Path "desktopApp/build/compose/binaries/main/exe" -Filter "*.exe" | Select-Object -First 1
+          if (-not $exe) {
+            Write-Error "EXE installer was not generated."
+            exit 1
+          }
+          Copy-Item -Path $exe.FullName -Destination "dist/SAPR-WOLF-$env:APP_VERSION-windows-x64.exe"
+
+      - name: Upload Windows installers
         uses: actions/upload-artifact@v7
         with:
-          name: installer-windows-msi
-          path: dist/*.msi
+          name: installer-windows
+          path: |
+            dist/*.msi
+            dist/*.exe
           retention-days: 14
           if-no-files-found: error
 
