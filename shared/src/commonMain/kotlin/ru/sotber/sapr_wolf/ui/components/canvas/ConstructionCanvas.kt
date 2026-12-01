@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isShiftPressed
-import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -268,40 +267,55 @@ fun ConstructionCanvas(
                     )
                 }
             }
-            .onPointerEvent(PointerEventType.Move) { event ->
-                val position = event.changes.firstOrNull()?.position ?: return@onPointerEvent
-                isPointerOverInteractive = isOverCanvasInteractiveTarget(
-                    offset = position,
-                    canvasWidth = size.width.toFloat(),
-                    canvasHeight = size.height.toFloat(),
-                    construction = currentConstruction,
-                    totalLength = currentTotalLength,
-                    viewportState = viewportState,
-                    addButtonsEnabled = currentShowAddButtons,
-                )
-            }
-            .onPointerEvent(PointerEventType.Exit) {
-                isPointerOverInteractive = false
-            }
-            .onPointerEvent(PointerEventType.Scroll) { event ->
-                val change = event.changes.firstOrNull() ?: return@onPointerEvent
-                val delta = if (change.scrollDelta.y != 0f) change.scrollDelta.y else change.scrollDelta.x
-                if (delta == 0f) return@onPointerEvent
+            .pointerInput(viewportState) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        when (event.type) {
+                            PointerEventType.Move -> {
+                                val position = event.changes.firstOrNull()?.position ?: continue
+                                isPointerOverInteractive = isOverCanvasInteractiveTarget(
+                                    offset = position,
+                                    canvasWidth = size.width.toFloat(),
+                                    canvasHeight = size.height.toFloat(),
+                                    construction = currentConstruction,
+                                    totalLength = currentTotalLength,
+                                    viewportState = viewportState,
+                                    addButtonsEnabled = currentShowAddButtons,
+                                )
+                            }
 
-                val zoomFactorChange = if (delta < 0f) {
-                    CanvasDefaults.ZOOM_STEP_FACTOR
-                } else {
-                    1f / CanvasDefaults.ZOOM_STEP_FACTOR
+                            PointerEventType.Exit -> {
+                                isPointerOverInteractive = false
+                            }
+
+                            PointerEventType.Scroll -> {
+                                val change = event.changes.firstOrNull() ?: continue
+                                val delta = if (change.scrollDelta.y != 0f) {
+                                    change.scrollDelta.y
+                                } else {
+                                    change.scrollDelta.x
+                                }
+                                if (delta == 0f) continue
+
+                                val zoomFactorChange = if (delta < 0f) {
+                                    CanvasDefaults.ZOOM_STEP_FACTOR
+                                } else {
+                                    1f / CanvasDefaults.ZOOM_STEP_FACTOR
+                                }
+
+                                viewportState.zoomAt(
+                                    cursorScreenX = change.position.x,
+                                    cursorScreenY = change.position.y,
+                                    canvasWidth = size.width.toFloat(),
+                                    canvasHeight = size.height.toFloat(),
+                                    zoomFactorChange = zoomFactorChange,
+                                    horizontalOnly = event.keyboardModifiers.isShiftPressed,
+                                )
+                            }
+                        }
+                    }
                 }
-
-                viewportState.zoomAt(
-                    cursorScreenX = change.position.x,
-                    cursorScreenY = change.position.y,
-                    canvasWidth = size.width.toFloat(),
-                    canvasHeight = size.height.toFloat(),
-                    zoomFactorChange = zoomFactorChange,
-                    horizontalOnly = event.keyboardModifiers.isShiftPressed,
-                )
             }
             .pointerInput(viewportState) {
                 detectDragGestures { change, dragAmount ->
