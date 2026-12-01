@@ -153,9 +153,9 @@ fun buildTextReport(
     sb.appendLine("Макс. |Ux|:                 ${formatReportNumber(summary.maxAbsDisplacement)}")
     sb.appendLine(
         "Условие прочности:          " + if (summary.overloadedRodIndices.isEmpty()) {
-            "выполнено"
+            "Выполнено"
         } else {
-            "нарушено в стержнях: ${summary.overloadedRodIndices.joinToString(", ") { "${it + 1}" }}"
+            "Нарушено в стержнях: ${summary.overloadedRodIndices.joinToString(", ") { "${it + 1}" }}"
         }
     )
 
