@@ -362,6 +362,8 @@ jobs:
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TARGET_SHA: ${{ github.sha }}
           TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
           APP_VERSION: ${{ needs.prepare.outputs.app_version }}
           IS_DRAFT: ${{ needs.prepare.outputs.is_draft }}
@@ -377,6 +379,7 @@ jobs:
             fi
             # shellcheck disable=SC2086
             gh release create "$TAG_NAME" release-assets/* \
+              --target "$TARGET_SHA" \
               --title "SAPR-WOLF v${APP_VERSION}" \
               --generate-notes \
               $DRAFT_FLAG
